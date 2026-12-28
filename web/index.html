@@ -7,8 +7,14 @@
     html, body { height: 100%; margin: 0; }
     body { display: flex; flex-direction: column; font: 14px sans-serif; }
     header, footer { display: flex; gap: 8px; align-items: center; padding: 6px 8px; }
+    header { flex-wrap: wrap; gap: 10px; padding: 12px; background: #eef2f7; color: #222; }
+    button, #query { box-sizing: border-box; height: 44px; border-radius: 8px; font: 18px sans-serif; }
+    button { padding: 0 22px; border: 0; background: #1d5fd1; color: #fff; font-weight: bold; }
+    button:hover { background: #174ca8; }
+    button:disabled { opacity: .5; }
+    button:focus-visible, #query:focus { outline: 3px solid #8ab4ff; }
     #dirty { color: #c00; }
-    #query { margin-left: auto; }
+    #query { margin-left: auto; width: 220px; padding: 0 12px; border: 2px solid #1d5fd1; background: #fff; color: #222; }
     #editor { flex: 1; padding: 8px; border: solid #ccc; border-width: 1px 0;
               resize: none; outline: none; font: 15px/1.6 monospace; }
     #message { margin-left: auto; }
