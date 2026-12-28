@@ -24,6 +24,36 @@ class Api:
         self._path: Path | None = None
         self._document = editor_core.Document("")
 
+    def choose_folder(self) -> dict:
+        path = self._choose_path(webview.FileDialog.FOLDER)
+        if path is None:
+            return {"status": "cancel"}
+        return self.list_folder(str(path))
+
+    def list_folder(self, path: str) -> dict:
+        try:
+            return {"status": "ok", "path": path, "entries": editor_core.list_folder(path)}
+        except OSError as e:
+            return _error(f"フォルダを開けませんでした: {e}")
+
+    def read_file(self, path: str) -> dict:
+        try:
+            document = editor_core.read_document(path)
+        except (OSError, UnicodeDecodeError) as e:
+            return _error(f"ファイルを開けませんでした: {e}")
+        return {"status": "ok", "path": path, "name": Path(path).name, "text": document.text,
+                "bom": document.bom, "newline": document.newline}
+
+    def save_document(self, path: str | None, text: str, bom: bool, newline: str) -> dict:
+        target = Path(path) if path else self._choose_path(webview.FileDialog.SAVE, save_filename="memo.txt")
+        if target is None:
+            return {"status": "cancel"}
+        try:
+            editor_core.write_document(target, editor_core.Document(text, bom, newline))
+        except (OSError, UnicodeEncodeError) as e:
+            return _error(f"保存できませんでした: {e}")
+        return {"status": "ok", "path": str(target), "name": target.name}
+
     def open_file(self) -> dict:
         path = self._choose_path(webview.FileDialog.OPEN)
         if path is None:
@@ -35,7 +65,7 @@ class Api:
         except OSError as e:
             return _error(f"開けませんでした: {e.strerror}")
         self._path, self._document = path, document
-        return {"status": "ok", "name": path.name, "text": document.text}
+        return {"status": "ok", "path": str(path), "name": path.name, "text": document.text, "bom": document.bom, "newline": document.newline}
 
     def save_file(self, text: str) -> dict:
         path = self._path or self._choose_path(
