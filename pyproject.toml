@@ -1,0 +1,18 @@
+[project]
+name = "ai-editor-python"
+version = "0.1.0"
+description = "pywebviewで作る最小限のテキストエディタ"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pywebview>=6.2.1",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

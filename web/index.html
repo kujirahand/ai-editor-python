@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>テキストエディタ</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; font: 14px sans-serif; }
+    header, footer { display: flex; gap: 8px; align-items: center; padding: 6px 8px; }
+    #dirty { color: #c00; }
+    #query { margin-left: auto; }
+    #editor { flex: 1; padding: 8px; border: solid #ccc; border-width: 1px 0;
+              resize: none; outline: none; font: 15px/1.6 monospace; }
+    #message { margin-left: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <button id="open" disabled>開く</button>
+    <button id="save" disabled>保存</button>
+    <span id="name">無題</span>
+    <span id="dirty" hidden>● 未保存</span>
+    <input id="query" type="text" placeholder="検索" aria-label="検索する文字列">
+    <button id="find" disabled>次を検索</button>
+  </header>
+  <textarea id="editor" aria-label="本文" spellcheck="false" autofocus></textarea>
+  <footer>
+    <span id="position">1行 1列</span>
+    <span id="message" role="status"></span>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
