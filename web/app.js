@@ -2,17 +2,108 @@
 
 const $ = (id) => document.getElementById(id);
 const editor = $("editor");
-const controls = [$("open"), $("save"), $("find"), $("style"), $("rewrite")];
+const controls = [$("folder"), $("open"), $("save"), $("find"), $("style"), $("rewrite")];
 
-let savedText = ""; // 最後に開いた、または保存した本文
+let documents = new Map();
+let current = { path: null, name: "無題", text: "", saved: "", bom: false, newline: "\n", start: 0, end: 0 };
+let entries = [];
+let folderTrail = [];
+let busy = false;
 let dirty = false;
 
-function updateDirty() {
-  const next = editor.value !== savedText;
-  if (next === dirty) return;
-  dirty = next;
+function remember() {
+  current.text = editor.value;
+  current.start = editor.selectionStart;
+  current.end = editor.selectionEnd;
+  current.direction = editor.selectionDirection;
+  current.scroll = editor.scrollTop;
+}
+function updateDirty(refreshFiles = false) {
+  const wasDirty = dirty;
+  current.text = editor.value;
+  dirty = current.text !== current.saved;
   $("dirty").hidden = !dirty;
-  window.pywebview?.api.set_dirty(dirty);
+  if (refreshFiles || dirty !== wasDirty) {
+    window.pywebview?.api.set_dirty(dirty || [...documents.values()].some(d => d.text !== d.saved));
+    renderFiles();
+  }
+}
+
+function renderFiles() {
+  const root = $("files");
+  const scroll = root.scrollTop;
+  const folder = folderTrail.at(-1);
+  $("folder-heading").hidden = !folder;
+  $("folder-name").textContent = folder?.split(/[\\/]/).filter(Boolean).at(-1) || folder || "";
+  $("folder-name").title = folder || "";
+  $("parent").disabled = busy || folderTrail.length < 2;
+  $("files-empty").hidden = !!folder && entries.length > 0;
+  $("files-empty").textContent = folder
+    ? "このフォルダは空です。"
+    : "フォルダを開くと、ここにファイルが表示されます。";
+
+  const shown = documents.has("") ? [{name: "無題", path: "", is_dir: false}, ...entries] : entries;
+  const rows = shown.map((entry) => {
+    const button = document.createElement("button");
+    button.className = "file-row";
+    button.disabled = busy;
+    button.title = entry.name;
+
+    const icon = document.createElement("span");
+    icon.className = entry.is_dir ? "folder-icon" : "file-icon";
+    icon.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.className = "file-label";
+    label.textContent = entry.name;
+    button.append(icon, label);
+
+    const doc = documents.get(entry.path);
+    if (doc && doc.text !== doc.saved) {
+      const mark = document.createElement("span");
+      mark.className = "file-mark";
+      mark.textContent = "●";
+      mark.setAttribute("aria-hidden", "true");
+      button.setAttribute("aria-label", entry.name + "（未保存）");
+      button.append(mark);
+    }
+    if (entry.path === (current.path ?? "")) button.setAttribute("aria-current", "true");
+    button.onclick = () => run(() => entry.is_dir
+      ? loadFolder([...folderTrail, entry.path])
+      : switchFile(entry.path));
+    return button;
+  });
+  root.replaceChildren(...rows);
+  root.scrollTop = scroll;
+}
+
+async function loadFolder(trail = []) {
+  const path = trail.at(-1);
+  const result = path ? await pywebview.api.list_folder(path) : await pywebview.api.choose_folder();
+  if (result.status === "error") showMessage(result.message);
+  if (result.status !== "ok") return;
+  folderTrail = path ? trail : [result.path];
+  entries = result.entries;
+  $("files").scrollTop = 0;
+  renderFiles();
+}
+async function switchFile(path) {
+  if (path === current.path || (path === "" && current.path === null)) return;
+  let next = documents.get(path);
+  if (!next) {
+    const result = await pywebview.api.read_file(path);
+    if (result.status !== "ok") { showMessage(result.message); return; }
+    next = {...result, saved: result.text, start: 0, end: 0};
+    documents.set(path, next);
+  }
+  remember();
+  if (current.path !== null) documents.set(current.path, current);
+  else if (current.text !== current.saved) documents.set("", current);
+  current = next;
+  editor.value = current.text;
+  editor.setSelectionRange(current.start, current.end, current.direction || "none");
+  editor.scrollTop = current.scroll || 0;
+  $("name").textContent = current.name;
+  editor.focus(); updateDirty(true); updatePosition();
 }
 
 function updatePosition() {
@@ -56,29 +147,24 @@ function showMessage(text) {
 }
 
 async function openFile() {
-  if (dirty && !confirm("未保存の変更があります。破棄して別のファイルを開きますか？")) return;
   const result = await pywebview.api.open_file();
   if (result.status === "error") showMessage(result.message);
-  if (result.status !== "ok") return;
-  editor.value = result.text;
-  savedText = editor.value;
-  editor.setSelectionRange(0, 0);
-  editor.scrollTop = 0;
-  editor.focus();
-  $("name").textContent = result.name;
-  updateDirty();
-  updatePosition();
+  if (result.status === "ok") {
+    // open_file also returns the selected path and file format.
+    if (!documents.has(result.path)) documents.set(result.path, {...result, saved: result.text, start: 0, end: 0});
+    await switchFile(result.path);
+  }
 }
-
 async function saveFile() {
   const text = editor.value;
-  const result = await pywebview.api.save_file(text);
+  const result = await pywebview.api.save_document(current.path, text, current.bom, current.newline);
   if (result.status === "error") showMessage(result.message);
   if (result.status !== "ok") return;
-  savedText = text;
+  documents.delete("");
+  current.path = result.path; current.name = result.name; current.saved = text;
+  documents.set(current.path, current);
   $("name").textContent = result.name;
-  updateDirty();
-  showMessage("保存しました");
+  updateDirty(true); showMessage("保存しました");
 }
 
 async function findNext() {
@@ -128,18 +214,28 @@ async function rewrite() {
 }
 
 // 処理中はボタンを無効にして、二重に実行されないようにする
+function setBusy(value) {
+  busy = value;
+  controls.forEach((control) => { control.disabled = value; });
+  $("parent").disabled = value || folderTrail.length < 2;
+  $("files").querySelectorAll("button").forEach((button) => { button.disabled = value; });
+}
+
 async function run(action) {
+  if (busy) return;
   showMessage("");
-  controls.forEach((control) => { control.disabled = true; });
+  setBusy(true);
   try {
     await action();
   } catch (error) {
     showMessage(`エラー: ${error.message}`);
   } finally {
-    controls.forEach((control) => { control.disabled = false; });
+    setBusy(false);
   }
 }
 
+$("folder").addEventListener("click", () => run(() => loadFolder()));
+$("parent").addEventListener("click", () => run(() => loadFolder(folderTrail.slice(0, -1))));
 $("open").addEventListener("click", () => run(openFile));
 $("save").addEventListener("click", () => run(saveFile));
 $("find").addEventListener("click", () => run(findNext));

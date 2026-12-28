@@ -46,6 +46,12 @@ def write_document(path: str | Path, document: Document) -> None:
     Path(path).write_bytes(data)
 
 
+def list_folder(path: str | Path) -> list[dict]:
+    """フォルダ直下のファイルとフォルダを名前順で返す。"""
+    entries = sorted(Path(path).iterdir(), key=lambda p: (not p.is_dir(), p.name.casefold(), p.name))
+    return [{"name": p.name, "path": str(p), "is_dir": p.is_dir()} for p in entries]
+
+
 def to_js_index(text: str, index: int) -> int:
     """Pythonの文字位置を、JavaScriptの位置（UTF-16単位）に変換する。"""
     return len(text[:index].encode("utf-16-le", "surrogatepass")) // 2

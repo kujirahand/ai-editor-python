@@ -154,3 +154,21 @@ def test_rewrite_rejects_unusable_response(model):
 def test_html_options_match_styles():
     html = (Path(__file__).parent.parent / "web" / "index.html").read_text("utf-8")
     assert re.findall(r'<option value="(\w+)"', html) == list(REWRITE_STYLES)
+
+
+def test_list_folder_sorts_directories_and_files(tmp_path):
+    from editor_core import list_folder
+    (tmp_path / "z.txt").write_text("z")
+    (tmp_path / "a.txt").write_text("a")
+    (tmp_path / "folder").mkdir()
+    entries = list_folder(tmp_path)
+    assert [(e["name"], e["is_dir"]) for e in entries] == [
+        ("folder", True), ("a.txt", False), ("z.txt", False)
+    ]
+    assert entries[1]["path"] == str(tmp_path / "a.txt")
+
+
+def test_list_folder_missing(tmp_path):
+    from editor_core import list_folder
+    with pytest.raises(FileNotFoundError):
+        list_folder(tmp_path / "missing")

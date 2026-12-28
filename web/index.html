@@ -2,49 +2,57 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>テキストエディタ</title>
-  <style>
-    html, body { height: 100%; margin: 0; }
-    body { display: flex; flex-direction: column; font: 14px sans-serif; }
-    header, footer { display: flex; gap: 8px; align-items: center; padding: 6px 8px; }
-    header { flex-wrap: wrap; gap: 10px; padding: 12px; background: #eef2f7; color: #222; }
-    button, select, #query { box-sizing: border-box; height: 44px; border-radius: 8px; font: 18px sans-serif; }
-    button { padding: 0 22px; border: 0; background: #1d5fd1; color: #fff; font-weight: bold; }
-    button:hover { background: #174ca8; }
-    #rewrite { background: #c2410c; }
-    #rewrite:hover { background: #9a3412; }
-    select { padding: 0 14px; border: 2px solid #c2410c; background: #fff; color: #222; }
-    button:disabled, select:disabled { opacity: .5; }
-    button:focus-visible, select:focus-visible, #query:focus { outline: 3px solid #8ab4ff; }
-    #dirty { color: #c00; }
-    #query { margin-left: auto; width: 220px; padding: 0 12px; border: 2px solid #1d5fd1; background: #fff; color: #222; }
-    #editor { flex: 1; padding: 8px; border: solid #ccc; border-width: 1px 0;
-              resize: none; outline: none; font: 15px/1.6 monospace; }
-    #position { white-space: nowrap; }
-    #message { margin-left: auto; }
-  </style>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <button id="open" disabled>開く</button>
-    <button id="save" disabled>保存</button>
-    <select id="style" aria-label="書き直しの方針" disabled>
-      <option value="clear">分かりやすく</option>
-      <option value="polite">丁寧に</option>
-      <option value="short">短く</option>
-      <option value="proofread">誤字脱字を直す</option>
-    </select>
-    <button id="rewrite" disabled>AIリライト</button>
-    <span id="name">無題</span>
-    <span id="dirty" hidden>● 未保存</span>
-    <input id="query" type="text" placeholder="検索" aria-label="検索する文字列">
-    <button id="find" disabled>次を検索</button>
-  </header>
-  <textarea id="editor" aria-label="本文" spellcheck="false" autofocus></textarea>
-  <footer>
-    <span id="position">1行 1列</span>
-    <span id="message" role="status"></span>
-  </footer>
+  <aside aria-labelledby="files-title">
+    <div class="sidebar-header">
+      <h1 id="files-title">ファイル</h1>
+      <button id="folder" disabled>フォルダを開く</button>
+    </div>
+    <div class="folder-heading" id="folder-heading" hidden>
+      <button id="parent" class="parent-button" aria-label="親フォルダへ" title="親フォルダへ" disabled>↑</button>
+      <span id="folder-name"></span>
+    </div>
+    <p id="files-empty">フォルダを開くと、ここにファイルが表示されます。</p>
+    <div id="files"></div>
+  </aside>
+  <main>
+    <header>
+      <div class="document-name">
+        <span class="file-icon" aria-hidden="true"></span>
+        <strong id="name">無題</strong>
+        <span id="dirty" hidden>未保存</span>
+      </div>
+      <div class="file-actions">
+        <button id="open" disabled>ファイルを開く</button>
+        <button id="save" disabled>保存</button>
+      </div>
+    </header>
+    <div class="search-bar">
+      <input id="query" type="search" placeholder="本文を検索" aria-label="検索する文字列">
+      <button id="find" disabled>次を検索</button>
+    </div>
+    <div class="editor-pane">
+      <textarea id="editor" aria-label="本文" spellcheck="false" autofocus></textarea>
+      <div class="rewrite-bar">
+        <label for="style">書き直しの方針</label>
+        <select id="style" disabled>
+          <option value="clear">分かりやすく</option>
+          <option value="polite">丁寧に</option>
+          <option value="short">短く</option>
+          <option value="proofread">誤字脱字を直す</option>
+        </select>
+        <button id="rewrite" disabled>AIリライト</button>
+      </div>
+    </div>
+    <footer>
+      <span id="position">1行 1列</span>
+      <span id="message" role="status"></span>
+    </footer>
+  </main>
   <script src="app.js"></script>
 </body>
 </html>
