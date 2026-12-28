@@ -1,8 +1,22 @@
 import codecs
+import re
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from editor_core import Document, detect_newline, find_next, read_document, write_document
+from editor_core import (
+    REWRITE_STYLES,
+    Document,
+    RewriteError,
+    detect_newline,
+    find_next,
+    from_js_index,
+    read_document,
+    rewrite,
+    to_js_index,
+    write_document,
+)
 
 
 @pytest.mark.parametrize(
@@ -75,3 +89,68 @@ def test_mixed_newlines_use_most_common():
 )
 def test_find_next(text, query, start, expected):
     assert find_next(text, query, start) == expected
+
+
+def test_js_index_round_trip():
+    text = "a😀b"
+    assert [to_js_index(text, i) for i in range(4)] == [0, 1, 3, 4]
+    assert [from_js_index(text, i) for i in (0, 1, 3, 4)] == [0, 1, 2, 3]
+
+
+class DummyModel:
+    """実際のAPIを呼ばずに、決めた応答を返す。"""
+
+    def __init__(self, text="新しい文", stop_reason="stop"):
+        self.result = SimpleNamespace(text=text, stop_reason=stop_reason)
+        self.calls = []
+
+    def chat(self, messages, *, system):
+        self.calls.append((messages, system))
+        return self.result
+
+
+@pytest.mark.parametrize(
+    ("text", "start", "end", "sent", "expected"),
+    [
+        ("前の文。古い文。後の文。", 4, 8, "古い文。", (4, 8, "新しい文")),
+        ("全文です", 2, 2, "全文です", (0, 4, "新しい文")),  # 選択なし
+        ("😀古い😀", 2, 4, "古い", (2, 4, "新しい文")),
+        ("a\n 古い \nb", 1, 6, "古い", (3, 5, "新しい文")),  # 前後の空白は残す
+    ],
+)
+def test_rewrite_target(text, start, end, sent, expected):
+    model = DummyModel()
+    assert rewrite(model, text, start, end, "clear") == expected
+    assert model.calls[0][0] == [{"role": "user", "content": sent}]
+
+
+@pytest.mark.parametrize("style", REWRITE_STYLES)
+def test_rewrite_sends_style(style):
+    model = DummyModel()
+    rewrite(model, "文章", 0, 2, style)
+    assert REWRITE_STYLES[style] in model.calls[0][1]
+
+
+def test_rewrite_normalizes_response():
+    assert rewrite(DummyModel("\n一\r\n二\n"), "文章", 0, 2, "clear")[2] == "一\n二"
+
+
+@pytest.mark.parametrize("text", ["", " \n "])
+def test_rewrite_without_text_does_not_call_model(text):
+    model = DummyModel()
+    with pytest.raises(RewriteError):
+        rewrite(model, text, 0, 0, "clear")
+    assert model.calls == []
+
+
+@pytest.mark.parametrize(
+    "model", [DummyModel(""), DummyModel(None), DummyModel("途中", stop_reason="length")]
+)
+def test_rewrite_rejects_unusable_response(model):
+    with pytest.raises(RewriteError):
+        rewrite(model, "文章", 0, 2, "clear")
+
+
+def test_html_options_match_styles():
+    html = (Path(__file__).parent.parent / "web" / "index.html").read_text("utf-8")
+    assert re.findall(r'<option value="(\w+)"', html) == list(REWRITE_STYLES)

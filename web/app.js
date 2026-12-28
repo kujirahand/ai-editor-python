@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const editor = $("editor");
-const buttons = [$("open"), $("save"), $("find")];
+const controls = [$("open"), $("save"), $("find"), $("style"), $("rewrite")];
 
 let savedText = ""; // 最後に開いた、または保存した本文
 let dirty = false;
@@ -95,22 +95,55 @@ async function findNext() {
   updatePosition();
 }
 
+function replaceRange(start, end, text) {
+  const value = editor.value;
+  const expected = value.slice(0, start) + text + value.slice(end);
+  editor.focus();
+  editor.setSelectionRange(start, end);
+  // valueへの代入では取り消し（Cmd+Z）ができなくなるため、入力として挿入する
+  document.execCommand("insertText", false, text);
+  if (editor.value !== expected) editor.value = expected;
+  editor.setSelectionRange(start, start + text.length);
+  scrollToOffset(start);
+  updateDirty();
+  updatePosition();
+}
+
+async function rewrite() {
+  showMessage("AIが書き直しています…");
+  editor.readOnly = true; // 処理中に本文が変わると、置き換える位置がずれる
+  let result;
+  try {
+    result = await pywebview.api.rewrite(
+      editor.value, editor.selectionStart, editor.selectionEnd, $("style").value);
+  } finally {
+    editor.readOnly = false;
+  }
+  if (result.status === "error") {
+    showMessage(result.message);
+    return;
+  }
+  replaceRange(result.start, result.end, result.text);
+  showMessage("書き直しました");
+}
+
 // 処理中はボタンを無効にして、二重に実行されないようにする
 async function run(action) {
   showMessage("");
-  buttons.forEach((button) => { button.disabled = true; });
+  controls.forEach((control) => { control.disabled = true; });
   try {
     await action();
   } catch (error) {
     showMessage(`エラー: ${error.message}`);
   } finally {
-    buttons.forEach((button) => { button.disabled = false; });
+    controls.forEach((control) => { control.disabled = false; });
   }
 }
 
 $("open").addEventListener("click", () => run(openFile));
 $("save").addEventListener("click", () => run(saveFile));
 $("find").addEventListener("click", () => run(findNext));
+$("rewrite").addEventListener("click", () => run(rewrite));
 editor.addEventListener("input", () => { updateDirty(); updatePosition(); });
 document.addEventListener("selectionchange", updatePosition);
 editor.addEventListener("select", updatePosition);
@@ -119,5 +152,5 @@ editor.addEventListener("click", updatePosition);
 
 window.addEventListener("pywebviewready", () => {
   if (dirty) window.pywebview.api.set_dirty(true);
-  buttons.forEach((button) => { button.disabled = false; });
+  controls.forEach((control) => { control.disabled = false; });
 });
